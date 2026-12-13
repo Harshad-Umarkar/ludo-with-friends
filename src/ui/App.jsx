@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { io } from "socket.io-client";
 import {
   ArrowLeft,
@@ -39,7 +39,11 @@ function App() {
     [connected, setConnected] = useState(false),
     [token, setToken] = useState(localStorage.getItem("ludo-token")),
     [rolling, setRolling] = useState(false),
+    [diceResult, setDiceResult] = useState(null),
+    [pendingMove, setPendingMove] = useState(false),
+    [selectedToken, setSelectedToken] = useState(null),
     [copied, setCopied] = useState(false);
+  const diceTimer = useRef(null);
   useEffect(() => {
     socket.connect();
     const onConnect = () => {
@@ -50,6 +54,8 @@ function App() {
     const onRoom = (r) => {
       setRoom(r);
       setMode(r.status === "game" ? "game" : "lobby");
+      setPendingMove(false);
+      setSelectedToken(null);
     };
     const onReady = (x) => {
       if (x.reconnectToken) {
@@ -60,9 +66,20 @@ function App() {
     const onErr = (x) => {
       setError(x.message);
       setRolling(false);
+      setPendingMove(false);
+      setSelectedToken(null);
+      clearTimeout(diceTimer.current);
     };
-    const onDice = () => {
-      setRolling(false);
+    const onDice = (result) => {
+      clearTimeout(diceTimer.current);
+      setRolling(true);
+      diceTimer.current = setTimeout(() => {
+        setRolling(false);
+        setDiceResult(result);
+        diceTimer.current = result.noMoves
+          ? setTimeout(() => setDiceResult(null), 1850)
+          : null;
+      }, 320);
     };
     socket.on("connect", onConnect);
     socket.on("disconnect", onDisconnect);
@@ -81,6 +98,7 @@ function App() {
       socket.off("session:ready", onReady);
       socket.off("action:error", onErr);
       socket.off("dice:result", onDice);
+      clearTimeout(diceTimer.current);
       socket.disconnect();
     };
   }, []);
@@ -385,6 +403,11 @@ function App() {
           playerOnTurn={playerOnTurn}
           rolling={rolling}
           setRolling={setRolling}
+          diceResult={diceResult}
+          pendingMove={pendingMove}
+          selectedToken={selectedToken}
+          setSelectedToken={setSelectedToken}
+          setPendingMove={setPendingMove}
           error={error}
           setError={setError}
         />
@@ -428,16 +451,20 @@ function Game({
   playerOnTurn,
   rolling,
   setRolling,
+  diceResult,
+  pendingMove,
+  setPendingMove,
+  selectedToken,
+  setSelectedToken,
   error,
   setError,
 }) {
   const game = room.game;
-  const myTokens = game.tokens?.[me?.color] || [];
   const canRoll = current && !game.winner && game.dice === null;
   const rollDice = () => {
     setError("");
     setRolling(true);
-    setTimeout(() => socket.emit("dice:roll"), 380);
+    socket.emit("dice:roll");
   };
   return (
     <section className="game-layout">
@@ -465,10 +492,31 @@ function Game({
       </div>
       <div className="game-content">
         <div className="board-wrap">
+          {diceResult && (
+            <div
+              className={`dice-result color-${diceResult.color} ${diceResult.noMoves ? "no-moves" : ""}`}
+              style={{ "--player-color": HOME_COLORS[diceResult.color] }}
+              aria-live="polite"
+              aria-label={`Current player ${diceResult.color}. You rolled ${diceResult.value}${diceResult.noMoves ? ". No valid moves" : ""}`}
+            >
+              <div className="result-player">CURRENT PLAYER <b>{diceResult.color.toUpperCase()}</b></div>
+              <strong className="result-number">{diceResult.value}</strong>
+              <div className="result-caption">
+                <b>{diceResult.nickname} rolled {diceResult.value}</b>
+                {diceResult.noMoves && <span>No valid moves</span>}
+              </div>
+            </div>
+          )}
           <Board
             room={room}
+            pendingMove={pendingMove}
+            rolling={rolling}
+            selectedToken={selectedToken}
             onMove={(idx) => {
+              if (pendingMove) return;
               setError("");
+              setSelectedToken(idx);
+              setPendingMove(true);
               socket.emit("token:move", { token: idx });
             }}
           />
@@ -492,11 +540,12 @@ function Game({
             </div>
             <p className="turn-message">{game.message}</p>
             <button
-              className={`dice-button ${canRoll ? "ready" : ""} ${rolling ? "rolling" : ""}`}
-              disabled={!canRoll || rolling}
+              className={`dice-button color-${playerOnTurn?.color} ${canRoll ? "ready" : ""} ${rolling ? "rolling" : ""}`}
+              style={{ "--player-color": HOME_COLORS[playerOnTurn?.color] }}
+              disabled={!canRoll || rolling || pendingMove}
               onClick={rollDice}
             >
-              <span className="die">{game.dice || <Dice5 size={35} />}</span>
+              <span className={`die-face ${rolling ? "spinning" : ""}`}>{rolling ? <Dice5 size={42} /> : game.dice !== null ? game.dice : <Dice5 size={42} />}</span>
               <span>
                 {rolling
                   ? "Rolling…"
@@ -552,7 +601,7 @@ function Game({
   );
 }
 
-function Board({ room, onMove }) {
+function Board({ room, onMove, pendingMove, rolling, selectedToken }) {
   const game = room.game;
   const current = room.players[game.turn];
   const legal = new Set(game.legal || []);
@@ -562,7 +611,7 @@ function Board({ room, onMove }) {
     (game.tokens?.[p.color] || []).forEach((pos, i) => {
       let cell;
       if (pos === -1) cell = YARDS[p.color][i];
-      else if (pos === 57) return;
+      else if (pos === 57) cell = HOME[p.color][5];
       else if (pos >= 52) cell = HOME[p.color][pos - 52];
       else cell = TRACK[(START[p.color] + pos) % 52];
       tokens.push({
@@ -570,7 +619,8 @@ function Board({ room, onMove }) {
         index: i,
         pos,
         cell,
-        selectable: p.id === me?.id && p.id === current?.id && legal.has(i),
+        selectable: !pendingMove && !rolling && p.id === me?.id && p.id === current?.id && legal.has(i),
+        selected: pendingMove && p.id === me?.id && i === selectedToken,
       });
     });
   const cells = useMemo(
@@ -628,7 +678,7 @@ function Board({ room, onMove }) {
             aria-label={`${t.color} token ${t.index + 1}${t.selectable ? ", selectable" : ""}`}
             disabled={!t.selectable}
             onClick={() => onMove(t.index)}
-            className={`token ${t.color} ${t.selectable ? "selectable" : ""}`}
+            className={`token ${t.color} ${t.selectable ? "selectable" : ""} ${t.selected ? "selected" : ""}`}
             style={{
               left: `${((t.cell[1] + 0.5) / 15) * 100}%`,
               top: `${((t.cell[0] + 0.5) / 15) * 100}%`,

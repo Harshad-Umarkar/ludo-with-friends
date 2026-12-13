@@ -8,6 +8,7 @@
     "server:dev": "node --watch server/index.js",
     "client:dev": "vite --host 0.0.0.0",
     "build": "vite build",
+    "test": "node --test",
     "start": "node server/index.js"
   },
   "dependencies": {

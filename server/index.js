@@ -14,13 +14,11 @@ import {
   rooms,
   getPublicRoom,
 } from "./rooms/manager.js";
-import { roll, move } from "./game/engine.js";
+import { roll, move, resolveNoMove } from "./game/engine.js";
 // const app = express();
 // app.use(cors());
 
 const app = express();
-
-app.get("/health", (_, res) => res.json({ ok: true, rooms: rooms.size }));
 
 app.get("/health", (_, res) => res.json({ ok: true, rooms: rooms.size }));
 const dist = path.resolve(
@@ -89,8 +87,25 @@ io.on("connection", (s) => {
       throw new Error("Wait for your turn.");
     if (room.game.dice !== null) throw new Error("Move a token first.");
     const result = roll(room.game, room.players);
-    s.emit("dice:result", { value: result.dice, legal: result.legal });
+    const roller = room.players[room.game.turn];
+    io.to(room.code).emit("dice:result", {
+      value: result.dice,
+      legal: result.legal,
+      nickname: roller.nickname,
+      color: roller.color,
+      noMoves: result.legal.length === 0,
+    });
     io.to(room.code).emit("game:update", getPublicRoom(room));
+    if (result.legal.length === 0) {
+      const pendingTurn = room.game.turn;
+      const pendingDice = result.dice;
+      room.pendingRollTimer = setTimeout(() => {
+        if (rooms.get(room.code) === room && room.status === "game" && resolveNoMove(room.game, room.players, pendingTurn, pendingDice)) {
+          room.pendingRollTimer = null;
+          io.to(room.code).emit("game:update", getPublicRoom(room));
+        }
+      }, 2_000);
+    }
   });
   guarded("token:move", (p) => {
     const room = rooms.get(s.data.room);

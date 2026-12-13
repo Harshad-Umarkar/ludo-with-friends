@@ -21,8 +21,177 @@ button:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid
 .token.red{background:radial-gradient(circle at 30% 24%,#ffaaa0,#ed574e 50%,#a93632)}.token.blue{background:radial-gradient(circle at 30% 24%,#a9d1ff,#4b88dc 50%,#28539d)}.token.green{background:radial-gradient(circle at 30% 24%,#a9e9c8,#39aa79 50%,#246e50)}.token.yellow{background:radial-gradient(circle at 30% 24%,#fff0ad,#e7b332 50%,#9a6b12);color:#4d3b0d;text-shadow:0 1px 1px #fff8}
 .token.selectable{animation:token-pulse 1.05s ease-in-out infinite;box-shadow:0 0 0 3px #fff,0 0 0 6px var(--player),inset 0 2px 2px #ffffffb5,0 4px 9px #0005}.token:active{scale:1.16}
 .token.selected{z-index:4;animation:none;scale:1.24;box-shadow:0 0 0 3px #fff,0 0 0 7px var(--player),inset 0 2px 2px #ffffffb5,0 5px 12px #0007}
+.token::before{content:"";position:absolute;inset:3px;border:1px solid #ffffffa6;border-radius:inherit;pointer-events:none}
+.token.stacked{width:clamp(12px,2.5vw,24px);height:clamp(12px,2.5vw,24px);font-size:clamp(7px,.8vw,9px)}
+.token:enabled:hover{z-index:5;scale:1.2;filter:brightness(1.1);box-shadow:0 0 0 3px #fff,0 0 0 7px var(--player),inset 0 2px 2px #ffffffb5,0 6px 12px #0006}
+.token.selectable:hover{animation-play-state:paused}
+.token:active{scale:1.26;filter:brightness(.94)}
 .shell{padding-top:env(safe-area-inset-top)}
 @media(max-width:650px){.game-content{display:flex;flex-direction:column}.game-sidebar{order:-1;width:100%;grid-template-columns:minmax(0,1fr) minmax(120px,.8fr)}.dice-result{min-height:84px;grid-template-columns:1fr 58px 1fr;padding:9px 12px;gap:8px;border-radius:13px}.result-number{width:55px;height:55px;border-radius:15px;font-size:34px}.result-player{font-size:8px}.result-player b{font-size:11px}.result-caption{font-size:10px}.result-caption span{font-size:9px}.dice-button{min-height:102px;padding:9px;gap:9px;border-radius:15px}.die-face{width:62px;height:62px;border-radius:16px;font-size:40px}.dice-label b{font-size:13px}.dice-label small{font-size:9px}.token{width:clamp(17px,4.8vw,24px);height:clamp(17px,4.8vw,24px)}}
 @media(max-width:370px){.game-sidebar{grid-template-columns:1fr}.dice-button{min-height:90px}.dice-result{grid-template-columns:1fr 48px 1fr;padding:8px}.result-number{width:48px;height:48px;font-size:30px}.result-caption{font-size:9px}.token{width:24px;height:24px;font-size:8px}}
 @media(orientation:landscape) and (max-height:550px) and (max-width:900px){.game-content{display:grid;grid-template-columns:minmax(0,1fr) 220px}.game-sidebar{order:0;grid-template-columns:1fr}.board-wrap{max-width:min(65vh,520px)}.dice-result{min-height:68px;padding:5px 10px}.result-number{width:48px;height:48px;font-size:30px}.dice-button{min-height:85px}.die-face{width:56px;height:56px;font-size:36px}}
 @media(prefers-reduced-motion:reduce){.dice-result,.dice-button.rolling .die-face.spinning,.token.selectable{animation:none!important}.token{transition:none}}
+.token{transform:translate(-50%,-50%)}
+.game-shell{height:100dvh;min-height:0;overflow:hidden}
+.game-shell>.topbar{flex:none}
+.game-shell>footer{display:none}
+.game-shell .game-layout{flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden;padding:10px 0 calc(88px + env(safe-area-inset-bottom))}
+.game-shell .game-head{flex:none;margin-bottom:10px}
+.game-shell .game-content{flex:1;min-height:0;align-items:center}
+.game-shell .board-wrap{width:min(100%,calc(100dvh - 285px));max-width:650px;aspect-ratio:1;gap:0}
+.game-shell .board{width:100%;height:100%;aspect-ratio:1;max-height:100%}
+.game-shell .dice-result{position:fixed;z-index:30;left:calc(50% - 260px);bottom:calc(env(safe-area-inset-bottom) + 8px);width:290px;height:72px;min-height:0;padding:7px 12px;grid-template-columns:1fr 48px 1fr;gap:8px;border-radius:14px;animation:dice-reveal .28s cubic-bezier(.2,.8,.3,1.2) both}
+.game-shell .dice-result.empty{animation:none;background:#fff;border-color:#e4e7df;box-shadow:0 4px 14px #20282012}
+.result-placeholder{grid-column:1/-1;text-align:center;color:#858a81;font-size:11px;font-weight:600;letter-spacing:.3px}
+.game-shell .result-number{width:46px;height:46px;border-radius:13px;font-size:30px}
+.game-shell .result-player{font-size:7px;letter-spacing:.6px}
+.game-shell .result-player b{font-size:10px}
+.game-shell .result-caption{max-width:100%;font-size:9px;letter-spacing:0}
+.game-shell .result-caption b,.game-shell .result-caption span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.game-shell .dice-button{position:fixed;z-index:31;left:calc(50% + 40px);bottom:calc(env(safe-area-inset-bottom) + 8px);width:220px;height:72px;min-height:0;padding:7px 10px;border-radius:14px;gap:10px}
+.game-shell .die-face{width:54px;height:54px;border-radius:14px;font-size:34px}
+.game-shell .dice-label{font-size:11px;line-height:1.15}
+.game-shell .dice-button>span:not(.die-face){font-size:11px;font-weight:700}
+@media(max-width:650px){
+ .game-shell .topbar{height:56px}
+ .game-shell .game-layout{padding:6px 0 calc(80px + env(safe-area-inset-bottom))}
+ .game-shell .game-head{align-items:center;flex-direction:row;gap:8px;margin-bottom:5px}
+ .game-shell .game-head>div{min-width:0;flex:1}
+ .game-shell .game-head .eyebrow{font-size:8px;letter-spacing:1px;margin:0 0 2px}
+ .game-shell .game-head h1{font-size:clamp(14px,4vw,19px);letter-spacing:-.3px;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ .game-shell .game-head .intro{display:none}
+ .game-shell .turn-badge{flex:none;padding:7px 8px;font-size:9px;gap:5px}
+ .game-shell .game-content{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:32px minmax(0,1fr);gap:5px;align-items:stretch}
+ .game-shell .game-sidebar{display:contents}
+ .game-shell .turn-card{display:contents}
+ .game-shell .turn-card>.section-label,.game-shell .turn-card>.active-player,.game-shell .turn-card>.turn-message,.game-shell .turn-card>.dice-hint{display:none}
+ .game-shell .turn-card>.error{position:fixed;z-index:32;left:50%;bottom:calc(env(safe-area-inset-bottom) + 80px);width:min(calc(100vw - 24px),420px);margin:0;transform:translateX(-50%)}
+ .game-shell .score-card{grid-row:1;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));align-items:center;gap:2px;padding:2px 5px;min-width:0;overflow:hidden;border-radius:9px}
+ .game-shell .score-card .section-head{display:none}
+ .game-shell .score-row{height:25px;min-width:0;gap:4px;padding:0 2px;border:0;font-size:9px}
+ .game-shell .score-row>span:nth-child(2){min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ .game-shell .score-row b{display:none}
+ .game-shell .score-dot{width:7px;height:7px;flex:none}
+ .game-shell .board-wrap{grid-row:2;justify-self:center;align-self:center;width:min(100%,calc(100dvh - 285px));max-width:100%;height:auto;aspect-ratio:1}
+ .game-shell .dice-result{left:8px;bottom:calc(env(safe-area-inset-bottom) + 8px);width:calc(100vw - 164px);height:66px;padding:5px 7px;grid-template-columns:minmax(0,1fr) 42px minmax(0,1fr);gap:4px;border-radius:12px}
+ .game-shell .result-number{width:40px;height:40px;border-radius:12px;font-size:27px}
+ .game-shell .result-player{font-size:6px;letter-spacing:.35px}
+ .game-shell .result-player b{font-size:9px}
+ .game-shell .result-caption{font-size:8px}
+ .game-shell .result-caption span{font-size:7px}
+ .game-shell .dice-button{left:auto;right:8px;bottom:calc(env(safe-area-inset-bottom) + 8px);width:140px;height:66px;padding:5px 7px;gap:7px;border-radius:12px}
+ .game-shell .die-face{width:44px;height:44px;border-radius:12px;font-size:28px}
+ .game-shell .dice-button>span:not(.die-face){font-size:10px}
+}
+@media(max-width:370px){
+ .game-shell .game-layout{padding-bottom:calc(76px + env(safe-area-inset-bottom))}
+ .game-shell .game-head h1{font-size:14px}
+ .game-shell .dice-result{width:calc(100vw - 154px);height:62px}
+ .game-shell .dice-button{width:130px;height:62px}
+ .game-shell .die-face{width:40px;height:40px;font-size:26px}
+ .game-shell .dice-button>span:not(.die-face){font-size:9px}
+ .game-shell .board-wrap{width:min(100%,calc(100dvh - 255px))}
+}
+@media(orientation:landscape) and (max-height:550px) and (max-width:900px){
+ .game-shell .game-layout{padding:4px 0 calc(68px + env(safe-area-inset-bottom))}
+ .game-shell .game-head{flex-direction:row;align-items:center;margin-bottom:3px}
+ .game-shell .game-content{grid-template-columns:minmax(0,1fr);grid-template-rows:24px minmax(0,1fr);gap:3px}
+ .game-shell .score-card{height:24px;padding:0 4px}
+ .game-shell .score-row{height:20px}
+ .game-shell .board-wrap{width:min(55vw,calc(100dvh - 205px))}
+ .game-shell .dice-result,.game-shell .dice-button{height:58px;bottom:calc(env(safe-area-inset-bottom) + 5px)}
+ .game-shell .dice-result{width:calc(100vw - 154px)}
+ .game-shell .dice-button{width:130px;right:6px}
+ .game-shell .result-number{width:36px;height:36px;font-size:24px}
+ .game-shell .die-face{width:38px;height:38px;font-size:24px}
+}
+.lobby-shell{height:100dvh;min-height:0;overflow:hidden}
+.lobby-shell>.topbar,.lobby-shell>footer{flex:none}
+.lobby-shell .lobby{min-height:0;overflow:hidden;display:flex;flex-direction:column;justify-content:center;padding:clamp(16px,5vh,58px) 0}
+@media(max-width:650px){
+ .hero{padding-top:clamp(20px,4vh,36px)}
+ .hero-art{min-height:clamp(205px,28vh,245px)}
+ .mini-board{width:min(65vw,250px)}
+ .how-card{padding:14px}
+ .rules{margin:12px 0 18px}
+ .lobby-shell .lobby{padding:12px 0}
+ .lobby-shell .lobby-heading{align-items:center;flex-direction:row;gap:8px}
+ .lobby-shell .lobby-heading>div{min-width:0}
+ .lobby-shell .lobby-heading h1{font-size:clamp(26px,8vw,33px);white-space:nowrap}
+ .lobby-shell .lobby-heading .small-intro{font-size:10px;line-height:1.35}
+ .lobby-shell .lobby-heading>.button{flex:none;min-height:36px;padding:7px 9px;font-size:9px;gap:5px}
+ .lobby-shell .lobby-layout{grid-template-columns:1fr;gap:8px;margin-top:12px}
+ .lobby-shell .player-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0;padding:10px 12px}
+ .lobby-shell .player-list>.section-head{grid-column:1/-1;margin-bottom:5px}
+ .lobby-shell .player-card,.lobby-shell .empty-player{min-width:0;gap:7px;padding:7px 2px}
+ .lobby-shell .player-avatar{width:30px;height:30px;border-radius:9px}
+ .lobby-shell .player-info{min-width:0}
+ .lobby-shell .player-info b,.lobby-shell .empty-player b{font-size:10px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ .lobby-shell .player-info small,.lobby-shell .empty-player small{font-size:8px}
+ .lobby-shell .player-status{font-size:8px;gap:4px}
+ .lobby-shell .player-status i{width:6px;height:6px}
+ .lobby-shell .empty-player>span{width:30px;height:30px;border-radius:9px}
+ .lobby-shell .start-card{padding:13px 15px}
+ .lobby-shell .start-icon{width:32px;height:32px;border-radius:10px}
+ .lobby-shell .start-icon svg{width:16px}
+ .lobby-shell .start-card h3{font-size:14px;margin:8px 0 4px}
+ .lobby-shell .start-card>p{font-size:10px;line-height:1.4;margin-bottom:9px}
+ .lobby-shell .start-button,.lobby-shell .host-wait{min-height:38px;height:38px}
+ .lobby-shell .start-foot{font-size:8px;margin-top:8px}
+ .lobby-shell>footer{padding:10px 0 max(10px,env(safe-area-inset-bottom))}
+}
+@media(max-width:650px) and (max-height:700px){
+ .shell:not(.game-shell):not(.lobby-shell){height:100dvh;min-height:0;overflow:hidden}
+ .hero{display:flex;flex-direction:column;justify-content:center;padding-top:10px}
+ .hero-art,.how-card,.rules{display:none}
+ .hero h1{font-size:clamp(34px,10vw,44px);letter-spacing:-2px}
+ .intro{margin:10px 0 15px}
+ .trust{margin-top:14px}
+ .shell:not(.game-shell):not(.lobby-shell)>footer{padding:10px 0}
+ .form-wrap{padding:48px 0 14px}
+ .back{top:10px}
+ .form-card{padding:20px}
+ .lobby-shell .lobby{padding:8px 0}
+ .lobby-shell .start-foot{display:none}
+ .lobby-shell>footer{padding:7px 0}
+}
+@media(orientation:landscape) and (max-height:550px) and (max-width:900px){
+ .game-shell .topbar{height:56px}
+ .game-shell .game-head .intro{display:none}
+ .game-shell .game-head h1{font-size:24px}
+ .game-shell .game-content{grid-template-columns:minmax(0,1fr) 190px;grid-template-rows:minmax(0,1fr);align-items:center}
+ .game-shell .game-sidebar,.game-shell .turn-card{display:contents}
+ .game-shell .turn-card>.section-label,.game-shell .turn-card>.active-player,.game-shell .turn-card>.turn-message,.game-shell .turn-card>.dice-hint{display:none}
+ .game-shell .board-wrap{grid-column:1;grid-row:1;justify-self:center;align-self:center;width:min(100%,calc(100dvh - 205px));max-width:calc(100dvh - 205px);height:auto;aspect-ratio:1}
+ .game-shell .score-card{grid-column:2;grid-row:1;align-self:center;width:100%;height:auto;padding:10px}
+ .lobby-shell .lobby{padding:7px 0}
+ .lobby-shell .lobby-heading{align-items:center;flex-direction:row;gap:10px}
+ .lobby-shell .lobby-heading>div{min-width:0;flex:1}
+ .lobby-shell .lobby-heading h1{font-size:28px}
+ .lobby-shell .lobby-heading .small-intro{margin:4px 0 0}
+ .lobby-shell .lobby-layout{grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
+ .lobby-shell .player-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));padding:8px}
+ .lobby-shell .player-list>.section-head{grid-column:1/-1}
+ .lobby-shell .start-card{padding:10px}
+ .lobby-shell .start-card h3{margin:5px 0 3px}
+ .lobby-shell .start-card>p{margin-bottom:6px}
+ .lobby-shell .start-foot,.lobby-shell>footer{display:none}
+}
+@media(max-width:650px){
+ .shell:not(.game-shell):not(.lobby-shell)>footer{padding-top:12px;padding-bottom:max(12px,env(safe-area-inset-bottom))}
+ .rules{margin:8px 0 10px}
+}
+@media(min-width:651px) and (max-height:800px){
+ .hero{padding-top:28px}
+ .hero-art{min-height:320px}
+ .rules{margin:12px 0 18px}
+ .shell:not(.game-shell):not(.lobby-shell)>footer{padding:12px 0 14px}
+}
+@media(orientation:landscape) and (max-height:550px) and (min-width:651px) and (max-width:900px){
+ .game-shell .dice-result{left:calc(50% - 215px);width:290px}
+ .game-shell .dice-button{left:calc(50% + 85px);right:auto;width:130px}
+}
+@media(orientation:landscape) and (max-height:550px) and (max-width:650px){
+ .game-shell .dice-result{left:8px;width:calc(100vw - 164px)}
+ .game-shell .dice-button{left:auto;right:8px;width:140px}
+}

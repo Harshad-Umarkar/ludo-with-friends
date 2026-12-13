@@ -30,6 +30,13 @@ const colorNames = {
   yellow: "Gold",
   green: "Green",
 };
+const STACK_OFFSETS = [
+  [0, 0],
+  ...Array.from({ length: 15 }, (_, index) => [
+    ((index % 4) - 1.5) * 0.24,
+    (Math.floor(index / 4) - 1.5) * 0.24,
+  ]),
+];
 function App() {
   const [room, setRoom] = useState(null),
     [mode, setMode] = useState("home"),
@@ -297,7 +304,11 @@ function App() {
     current = game?.turn === room.players.findIndex((p) => p.id === socket.id),
     playerOnTurn = room.players[game?.turn || 0];
   return (
-    <main className="shell">
+    <main
+      className={`shell ${
+        mode === "game" ? "game-shell" : mode === "lobby" ? "lobby-shell" : ""
+      }`}
+    >
       <header className="topbar">
         <div className="brand">
           <span className="brand-mark">
@@ -492,21 +503,6 @@ function Game({
       </div>
       <div className="game-content">
         <div className="board-wrap">
-          {diceResult && (
-            <div
-              className={`dice-result color-${diceResult.color} ${diceResult.noMoves ? "no-moves" : ""}`}
-              style={{ "--player-color": HOME_COLORS[diceResult.color] }}
-              aria-live="polite"
-              aria-label={`Current player ${diceResult.color}. You rolled ${diceResult.value}${diceResult.noMoves ? ". No valid moves" : ""}`}
-            >
-              <div className="result-player">CURRENT PLAYER <b>{diceResult.color.toUpperCase()}</b></div>
-              <strong className="result-number">{diceResult.value}</strong>
-              <div className="result-caption">
-                <b>{diceResult.nickname} rolled {diceResult.value}</b>
-                {diceResult.noMoves && <span>No valid moves</span>}
-              </div>
-            </div>
-          )}
           <Board
             room={room}
             pendingMove={pendingMove}
@@ -520,6 +516,25 @@ function Game({
               socket.emit("token:move", { token: idx });
             }}
           />
+          <div
+            className={`dice-result ${diceResult ? `color-${diceResult.color} ${diceResult.noMoves ? "no-moves" : ""}` : "empty"}`}
+            style={{ "--player-color": HOME_COLORS[diceResult?.color || playerOnTurn?.color] }}
+            aria-live="polite"
+            aria-label={diceResult ? `Current player ${diceResult.color}. You rolled ${diceResult.value}${diceResult.noMoves ? ". No valid moves" : ""}` : "Dice result will appear here"}
+          >
+            {diceResult ? (
+              <>
+                <div className="result-player">CURRENT PLAYER <b>{diceResult.color.toUpperCase()}</b></div>
+                <strong className="result-number">{diceResult.value}</strong>
+                <div className="result-caption">
+                  <b>{diceResult.nickname} rolled {diceResult.value}</b>
+                  {diceResult.noMoves && <span>No valid moves</span>}
+                </div>
+              </>
+            ) : (
+              <span className="result-placeholder">Dice result</span>
+            )}
+          </div>
         </div>
         <aside className="game-sidebar">
           <div className="turn-card">
@@ -623,6 +638,19 @@ function Board({ room, onMove, pendingMove, rolling, selectedToken }) {
         selected: pendingMove && p.id === me?.id && i === selectedToken,
       });
     });
+  const occupied = new Map();
+  for (const token of tokens) {
+    const key = token.cell.join(",");
+    const group = occupied.get(key) || [];
+    group.push(token);
+    occupied.set(key, group);
+  }
+  for (const group of occupied.values()) {
+    group.forEach((token, index) => {
+      token.offset = STACK_OFFSETS[index] || [0, 0];
+      token.stacked = group.length > 1;
+    });
+  }
   const cells = useMemo(
     () =>
       Array.from({ length: 225 }, (_, n) => {
@@ -672,19 +700,19 @@ function Board({ room, onMove, pendingMove, rolling, selectedToken }) {
     <div className="board" role="group" aria-label="Ludo board. Select one of your highlighted tokens to move.">
       <div className="board-grid">
         {cells}
-        {tokens.map((t, n) => (
+        {tokens.map((t) => (
           <button
             key={`${t.color}-${t.index}`}
-            aria-label={`${t.color} token ${t.index + 1}${t.selectable ? ", selectable" : ""}`}
+            aria-label={`${colorNames[t.color]} token ${t.index + 1}${t.selectable ? ", available to move" : ""}`}
             disabled={!t.selectable}
             onClick={() => onMove(t.index)}
-            className={`token ${t.color} ${t.selectable ? "selectable" : ""} ${t.selected ? "selected" : ""}`}
+            className={`token ${t.color} ${t.stacked ? "stacked" : ""} ${t.selectable ? "selectable" : ""} ${t.selected ? "selected" : ""}`}
             style={{
-              left: `${((t.cell[1] + 0.5) / 15) * 100}%`,
-              top: `${((t.cell[0] + 0.5) / 15) * 100}%`,
-              "--stack": n % 3,
+              left: `${((t.cell[1] + 0.5 + t.offset[0]) / 15) * 100}%`,
+              top: `${((t.cell[0] + 0.5 + t.offset[1]) / 15) * 100}%`,
+              transform: "translate(-50%, -50%)",
             }}
-            title={t.selectable ? "Move this token" : `${t.color} token`}
+            title={t.selectable ? `Move ${colorNames[t.color]} token ${t.index + 1}` : `${colorNames[t.color]} token ${t.index + 1}`}
           >
             {t.index + 1}
           </button>

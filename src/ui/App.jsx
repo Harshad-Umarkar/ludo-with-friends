@@ -17,11 +17,13 @@ import {
 import {
   HOME,
   HOME_COLORS,
+  QUICK_MESSAGES,
   SAFE_CELLS,
   START,
   TRACK,
   YARDS,
 } from "../../server/config/board.js";
+import { buildReverseRoute, reverseAnimationDuration } from "./animation.js";
 
 const socket = io({ autoConnect: false });
 const colorNames = {
@@ -37,6 +39,37 @@ const STACK_OFFSETS = [
     (Math.floor(index / 4) - 1.5) * 0.24,
   ]),
 ];
+
+let audioContext = null;
+function playGameSound(kind, enabled) {
+  if (!enabled) return;
+  try {
+    audioContext ??= new (window.AudioContext || window.webkitAudioContext)();
+    const now = audioContext.currentTime;
+    const notes =
+      kind === "elimination" ? [220, 165] :
+      kind === "home" ? [440, 554, 659] :
+      kind === "victory" ? [440, 554, 659, 880] :
+      kind === "six" ? [330, 440, 660] :
+      kind === "move" ? [260] :
+      kind === "dice" ? [180, 240] : [320];
+    notes.forEach((frequency, index) => {
+      const oscillator = audioContext.createOscillator();
+      const gain = audioContext.createGain();
+      oscillator.type = kind === "elimination" ? "sawtooth" : "sine";
+      oscillator.frequency.value = frequency;
+      gain.gain.setValueAtTime(0.0001, now + index * 0.07);
+      gain.gain.exponentialRampToValueAtTime(0.09, now + index * 0.07 + 0.01);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + index * 0.07 + 0.13);
+      oscillator.connect(gain);
+      gain.connect(audioContext.destination);
+      oscillator.start(now + index * 0.07);
+      oscillator.stop(now + index * 0.07 + 0.14);
+    });
+  } catch {
+    // Audio is optional; gameplay continues when Web Audio is unavailable.
+  }
+}
 function App() {
   const [room, setRoom] = useState(null),
     [mode, setMode] = useState("home"),
@@ -49,8 +82,21 @@ function App() {
     [diceResult, setDiceResult] = useState(null),
     [pendingMove, setPendingMove] = useState(false),
     [selectedToken, setSelectedToken] = useState(null),
-    [copied, setCopied] = useState(false);
+    [copied, setCopied] = useState(false),
+    [soundEnabled, setSoundEnabled] = useState(() =>
+      localStorage.getItem("ludo-sound") !== "off",
+    ),
+    [reaction, setReaction] = useState(null),
+    [elimination, setElimination] = useState(null),
+    [quickMessage, setQuickMessage] = useState(null),
+    [announcement, setAnnouncement] = useState(null);
   const diceTimer = useRef(null);
+  const reactionTimer = useRef(null);
+  const eliminationTimer = useRef(null);
+  const quickMessageTimer = useRef(null);
+  const announcementTimer = useRef(null);
+  const seenMoveEvents = useRef(new Set());
+  const seenQuickMessages = useRef(new Set());
   useEffect(() => {
     socket.connect();
     const onConnect = () => {
@@ -76,17 +122,75 @@ function App() {
       setPendingMove(false);
       setSelectedToken(null);
       clearTimeout(diceTimer.current);
+      clearTimeout(reactionTimer.current);
+      clearTimeout(eliminationTimer.current);
+      clearTimeout(quickMessageTimer.current);
+      clearTimeout(announcementTimer.current);
     };
     const onDice = (result) => {
       clearTimeout(diceTimer.current);
       setRolling(true);
+      playGameSound("dice", localStorage.getItem("ludo-sound") !== "off");
       diceTimer.current = setTimeout(() => {
         setRolling(false);
         setDiceResult(result);
+        if (result.value === 6) {
+          playGameSound("six", localStorage.getItem("ludo-sound") !== "off");
+          setReaction({ color: result.color, text: "🎉", label: `${result.nickname} rolled a six` });
+          clearTimeout(reactionTimer.current);
+          reactionTimer.current = setTimeout(() => setReaction(null), 1800);
+        }
         diceTimer.current = result.noMoves
           ? setTimeout(() => setDiceResult(null), 1850)
           : null;
       }, 320);
+    };
+    const onTokenMove = (result) => {
+      if (result.eventId) {
+        if (seenMoveEvents.current.has(result.eventId)) return;
+        seenMoveEvents.current.add(result.eventId);
+        if (seenMoveEvents.current.size > 128) {
+          seenMoveEvents.current.delete(seenMoveEvents.current.values().next().value);
+        }
+      }
+      if (result.captured?.length) {
+        const captured = result.captured[0];
+        setElimination({
+          items: result.captured,
+          eventId: result.eventId,
+        });
+        clearTimeout(eliminationTimer.current);
+        eliminationTimer.current = setTimeout(() => setElimination(null), 3000);
+        const progress = captured.oldPosition / 51;
+        const text = progress < 0.34 ? "😭" : progress < 0.67 ? "😞" : "🤬";
+        setReaction({ color: captured.color, text, label: "Token eliminated" });
+        clearTimeout(reactionTimer.current);
+        reactionTimer.current = setTimeout(() => setReaction(null), 1800);
+        playGameSound("elimination", localStorage.getItem("ludo-sound") !== "off");
+      } else if (result.reachedHome) {
+        playGameSound("home", localStorage.getItem("ludo-sound") !== "off");
+      } else {
+        playGameSound("move", localStorage.getItem("ludo-sound") !== "off");
+      }
+    };
+    const onFinished = (result) => {
+      setAnnouncement({
+        color: result.winner,
+        text: `🏆 ${result.nickname || result.winner} FINISHED 1ST!`,
+      });
+      playGameSound("victory", localStorage.getItem("ludo-sound") !== "off");
+      clearTimeout(announcementTimer.current);
+      announcementTimer.current = setTimeout(() => setAnnouncement(null), 6000);
+    };
+    const onQuickMessage = (message) => {
+      if (seenQuickMessages.current.has(message.eventId)) return;
+      seenQuickMessages.current.add(message.eventId);
+      if (seenQuickMessages.current.size > 128) {
+        seenQuickMessages.current.delete(seenQuickMessages.current.values().next().value);
+      }
+      setQuickMessage(message);
+      clearTimeout(quickMessageTimer.current);
+      quickMessageTimer.current = setTimeout(() => setQuickMessage(null), 2600);
     };
     socket.on("connect", onConnect);
     socket.on("disconnect", onDisconnect);
@@ -96,6 +200,9 @@ function App() {
     socket.on("session:ready", onReady);
     socket.on("action:error", onErr);
     socket.on("dice:result", onDice);
+    socket.on("token:move", onTokenMove);
+    socket.on("game:finished", onFinished);
+    socket.on("chat:quick", onQuickMessage);
     return () => {
       socket.off("connect", onConnect);
       socket.off("disconnect", onDisconnect);
@@ -105,7 +212,14 @@ function App() {
       socket.off("session:ready", onReady);
       socket.off("action:error", onErr);
       socket.off("dice:result", onDice);
+      socket.off("token:move", onTokenMove);
+      socket.off("game:finished", onFinished);
+      socket.off("chat:quick", onQuickMessage);
       clearTimeout(diceTimer.current);
+      clearTimeout(reactionTimer.current);
+      clearTimeout(eliminationTimer.current);
+      clearTimeout(quickMessageTimer.current);
+      clearTimeout(announcementTimer.current);
       socket.disconnect();
     };
   }, []);
@@ -326,6 +440,21 @@ function App() {
           <button className="button small secondary" onClick={leave}>
             <DoorOpen size={16} /> Leave
           </button>
+          {mode === "game" && (
+            <button
+              type="button"
+              className="button small secondary sound-toggle"
+              aria-label={`Turn sound ${soundEnabled ? "off" : "on"}`}
+              onClick={() => {
+                const next = !soundEnabled;
+                setSoundEnabled(next);
+                localStorage.setItem("ludo-sound", next ? "on" : "off");
+                if (next) playGameSound("move", true);
+              }}
+            >
+              {soundEnabled ? "🔊" : "🔇"} Sound
+            </button>
+          )}
         </div>
       </header>
       {mode === "lobby" ? (
@@ -380,6 +509,30 @@ function App() {
                   ? "Share your room code with a friend. You need at least two players to start."
                   : "The host can start the game when everyone is ready."}
               </p>
+              {me && (
+                <div className="color-picker" aria-label="Choose your player colour">
+                  <span>Choose your colour</span>
+                  <div className="color-options">
+                    {["red", "green", "yellow", "blue"].map((color) => {
+                      const unavailable = room.players.some((p) => p.id !== me.id && p.color === color);
+                      return (
+                        <button
+                          type="button"
+                          key={color}
+                          className={`color-option ${me.color === color ? "selected" : ""}`}
+                          style={{ "--option-color": HOME_COLORS[color] }}
+                          disabled={unavailable}
+                          title={unavailable ? `${colorNames[color]} is unavailable` : `Choose ${colorNames[color]}`}
+                          aria-label={unavailable ? `${colorNames[color]} unavailable` : `Choose ${colorNames[color]}`}
+                          onClick={() => socket.emit("player:color", { color })}
+                        >
+                          {me.color === color ? "✓" : ""}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
               {me?.host ? (
                 <button
                   className="button primary start-button"
@@ -421,6 +574,10 @@ function App() {
           setPendingMove={setPendingMove}
           error={error}
           setError={setError}
+          reaction={reaction}
+          elimination={elimination}
+          announcement={announcement}
+          quickMessage={quickMessage}
         />
       )}
       <footer>
@@ -469,6 +626,10 @@ function Game({
   setSelectedToken,
   error,
   setError,
+  reaction,
+  elimination,
+  announcement,
+  quickMessage,
 }) {
   const game = room.game;
   const canRoll = current && !game.winner && game.dice === null;
@@ -479,6 +640,43 @@ function Game({
   };
   return (
     <section className="game-layout">
+      {quickMessage && (
+        <div
+          className="quick-message-toast"
+          style={{ "--player": HOME_COLORS[quickMessage.color] }}
+          role="status"
+          aria-live="polite"
+        >
+          <b>{quickMessage.nickname}</b>
+          <span>{quickMessage.text}</span>
+        </div>
+      )}
+      <details className="quick-message-menu">
+        <summary>💬 Quick message</summary>
+        <div className="quick-message-options">
+          {QUICK_MESSAGES.map((text) => (
+            <button
+              type="button"
+              key={text}
+              onClick={(event) => {
+                socket.emit("chat:quick", { text });
+                event.currentTarget.closest("details").open = false;
+              }}
+            >
+              {text}
+            </button>
+          ))}
+        </div>
+      </details>
+      {announcement && (
+        <div
+          className={`finish-announcement color-${announcement.color}`}
+          style={{ "--player": HOME_COLORS[announcement.color] }}
+          role="status"
+        >
+          <span>{announcement.text}</span>
+        </div>
+      )}
       <div className="game-head">
         <div>
           <p className="eyebrow">ROOM {room.code}</p>
@@ -508,6 +706,7 @@ function Game({
             pendingMove={pendingMove}
             rolling={rolling}
             selectedToken={selectedToken}
+            elimination={elimination}
             onMove={(idx) => {
               if (pendingMove) return;
               setError("");
@@ -516,6 +715,17 @@ function Game({
               socket.emit("token:move", { token: idx });
             }}
           />
+          {reaction && (
+            <div
+              className={`reaction-pop reaction-${reaction.color}`}
+              style={{ "--player": HOME_COLORS[reaction.color] }}
+              role="status"
+              aria-label={reaction.label}
+            >
+              <span>{reaction.text}</span>
+              <small>{reaction.label}</small>
+            </div>
+          )}
           <div
             className={`dice-result ${diceResult ? `color-${diceResult.color} ${diceResult.noMoves ? "no-moves" : ""}` : "empty"}`}
             style={{ "--player-color": HOME_COLORS[diceResult?.color || playerOnTurn?.color] }}
@@ -616,7 +826,7 @@ function Game({
   );
 }
 
-function Board({ room, onMove, pendingMove, rolling, selectedToken }) {
+function Board({ room, onMove, pendingMove, rolling, selectedToken, elimination }) {
   const game = room.game;
   const current = room.players[game.turn];
   const legal = new Set(game.legal || []);
@@ -717,8 +927,79 @@ function Board({ room, onMove, pendingMove, rolling, selectedToken }) {
             {t.index + 1}
           </button>
         ))}
+        {(elimination?.items || []).map((item) => (
+          <EliminatedToken
+            key={`${elimination.eventId || "legacy"}-${item.color}-${item.token}`}
+            item={item}
+          />
+        ))}
       </div>
     </div>
+  );
+}
+
+function EliminatedToken({ item }) {
+  const element = useRef(null);
+  const [visible, setVisible] = useState(true);
+  const { color, oldPosition, token } = item;
+  const route = useMemo(
+    () => buildReverseRoute(color, oldPosition, token),
+    [color, oldPosition, token],
+  );
+
+  useEffect(() => {
+    if (!route) {
+      console.error("Could not build reverse route for eliminated token.", item);
+      setVisible(false);
+      return undefined;
+    }
+    const node = element.current;
+    if (!node) return undefined;
+    if (typeof node.animate !== "function") {
+      console.error("Web Animations API is unavailable; showing the authoritative token position.");
+      setVisible(false);
+      return undefined;
+    }
+
+    let animation;
+    try {
+      const keyframes = route.map(([row, column]) => ({
+        left: `${((column + 0.5) / 15) * 100}%`,
+        top: `${((row + 0.5) / 15) * 100}%`,
+      }));
+      animation = node.animate(keyframes, {
+        duration: reverseAnimationDuration(route),
+        easing: "linear",
+        fill: "forwards",
+      });
+      animation.onfinish = () => setVisible(false);
+    } catch (error) {
+      console.error("Reverse-path animation failed.", error);
+      setVisible(false);
+    }
+
+    return () => {
+      if (animation) {
+        animation.onfinish = null;
+        animation.cancel();
+      }
+    };
+  }, [color, oldPosition, route, token]);
+
+  if (!visible || !route) return null;
+  const [row, column] = route[0];
+  return (
+    <span
+      ref={element}
+      className={`eliminated-token token ${color}`}
+      style={{
+        left: `${((column + 0.5) / 15) * 100}%`,
+        top: `${((row + 0.5) / 15) * 100}%`,
+      }}
+      aria-hidden="true"
+    >
+      {token + 1}
+    </span>
   );
 }
 

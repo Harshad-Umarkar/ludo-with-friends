@@ -1,5 +1,6 @@
 import express from "express";
 import { createServer } from "node:http";
+import { randomUUID } from "node:crypto";
 import { Server } from "socket.io";
 import cors from "cors";
 import { existsSync } from "node:fs";
@@ -11,10 +12,12 @@ import {
   reconnect,
   startGame,
   leaveRoom,
+  setPlayerColor,
   rooms,
   getPublicRoom,
 } from "./rooms/manager.js";
 import { roll, move, resolveNoMove } from "./game/engine.js";
+import { QUICK_MESSAGES } from "./config/board.js";
 // const app = express();
 // app.use(cors());
 
@@ -79,6 +82,23 @@ io.on("connection", (s) => {
     s.emit("session:ready", { reconnectToken: x.reconnectToken });
   });
   guarded("game:start", () => startGame(io, s));
+  guarded("player:color", (p) => setPlayerColor(io, s, p.color));
+  guarded("chat:quick", (p) => {
+    const room = rooms.get(s.data.room);
+    if (!room || room.status !== "game")
+      throw new Error("Quick messages are only available during a game.");
+    const player = room.players.find((item) => item.id === s.id);
+    const text = String(p.text || "");
+    if (!player) throw new Error("Join a room before sending a quick message.");
+    if (!QUICK_MESSAGES.includes(text))
+      throw new Error("Choose one of the available quick messages.");
+    io.to(room.code).emit("chat:quick", {
+      eventId: randomUUID(),
+      nickname: player.nickname,
+      color: player.color,
+      text,
+    });
+  });
   guarded("dice:roll", () => {
     const room = rooms.get(s.data.room);
     if (!room || room.status !== "game")
@@ -113,9 +133,19 @@ io.on("connection", (s) => {
       throw new Error("Game has not started.");
     if (room.players[room.game.turn].id !== s.id)
       throw new Error("Wait for your turn.");
-    move(room.game, room.players, p.token);
+    const mover = room.players[room.game.turn];
+    const result = move(room.game, room.players, p.token);
+    io.to(room.code).emit("token:move", {
+      eventId: randomUUID(),
+      captured: result.captured,
+      reachedHome: result.reachedHome,
+      mover: mover.color,
+    });
     if (room.game.winner)
-      io.to(room.code).emit("game:finished", { winner: room.game.winner });
+      io.to(room.code).emit("game:finished", {
+        winner: room.game.winner,
+        nickname: room.players.find((player) => player.color === room.game.winner)?.nickname,
+      });
     io.to(room.code).emit("game:update", getPublicRoom(room));
   });
   guarded("room:leave", () => leaveRoom(io, s, false));

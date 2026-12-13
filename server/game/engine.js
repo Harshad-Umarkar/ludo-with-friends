@@ -13,8 +13,14 @@ export function newGame(players) {
 }
 
 export function legalTokens(game, color, dice) {
+  const positions = game.tokens[color];
+  const previousStartOccupied = positions.some((position) => position === 51);
   return game.tokens[color].flatMap((position, index) =>
-    position === 57 || (position === -1 && dice !== 6) || (position >= 0 && position + dice > 57)
+    position === 57 ||
+    (position === -1 && dice !== 6) ||
+    (position >= 0 && position + dice > 57) ||
+    (position >= 0 && position + dice === 51) ||
+    (position === -1 && dice === 6 && previousStartOccupied)
       ? []
       : [index],
   );
@@ -58,6 +64,7 @@ export function move(game, players, index) {
   const next = oldPosition === -1 ? 0 : oldPosition + dice;
   game.tokens[player.color][index] = next;
   const captured = [];
+  const reachedHome = next === 57;
 
   if (next >= 0 && next <= 51) {
     const square = (START[player.color] + next) % 52;
@@ -66,8 +73,9 @@ export function move(game, players, index) {
         if (opponent.color === player.color) continue;
         game.tokens[opponent.color].forEach((position, token) => {
           if (position >= 0 && position <= 51 && (START[opponent.color] + position) % 52 === square) {
+            const eliminatedProgress = position;
             game.tokens[opponent.color][token] = -1;
-            captured.push({ color: opponent.color, token });
+            captured.push({ color: opponent.color, token, oldPosition: eliminatedProgress });
           }
         });
       }
@@ -85,9 +93,13 @@ export function move(game, players, index) {
       : `${player.nickname} rolled a six - roll again`;
     game.dice = null;
     game.legal = [];
+  } else if (reachedHome) {
+    game.message = `${player.nickname} reached Main Home - roll again`;
+    game.dice = null;
+    game.legal = [];
   } else {
     advance(game, players);
     game.message = `${players[game.turn].nickname}'s turn`;
   }
-  return { game, captured };
+  return { game, captured, reachedHome };
 }

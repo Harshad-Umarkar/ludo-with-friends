@@ -24,9 +24,11 @@ Then open `http://localhost:3001`. Set `PORT` to change the server port.
 
 - A six is required to leave base and grants another roll.
 - Tokens progress around the shared 52-square track and then their color's home lane; the exact roll must reach home.
+- A token cannot finish a move on the track cell immediately before its own start square.
 - The server checks every roll and move. Opponents on non-safe track squares are sent back to base when captured.
-- Captures do not grant an extra turn. Safe cells protect tokens.
+- Captures grant an extra turn. Safe cells protect tokens.
 - A player wins after bringing all four tokens home.
+- Players can broadcast one of the preset quick messages during a game.
 
 ## Project map
 

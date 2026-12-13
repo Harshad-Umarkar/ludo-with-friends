@@ -1,4 +1,14 @@
 export const COLORS = ['red', 'blue', 'yellow', 'green'];
+export const QUICK_MESSAGES = [
+  '😂 LOL',
+  '🎲 Nice roll!',
+  '😎 Good move!',
+  '😭 Not fair!',
+  "🔥 Let's go!",
+  '👏 Well played!',
+  '😈 Watch out!',
+  '🏆 GG!',
+];
 export const SAFE_CELLS = new Set([0, 8, 13, 21, 26, 34, 39, 47]);
 export const TRACK = [
  [6,1],[6,2],[6,3],[6,4],[6,5],[5,6],[4,6],[3,6],[2,6],[1,6],[0,6],[0,7],[0,8],
